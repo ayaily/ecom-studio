@@ -1,6 +1,8 @@
 import type { AssetItem, ModelGroup, PointsLogItem, PublicAISettings, TaskItem, UploadedImage, UserInfo } from './types';
+import { staticApi } from './staticEngine';
 
 const TOKEN_KEY = 'ecom_studio_token';
+const IS_STATIC_MODE = import.meta.env.VITE_STATIC_MODE === 'true';
 
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
@@ -36,7 +38,7 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   return data as T;
 }
 
-export const api = {
+const serverApi = {
   sendCode: (account: string) =>
     request<{ ok: boolean; message: string; devCode: string }>('/api/auth/send-code', {
       method: 'POST',
@@ -160,3 +162,5 @@ export const api = {
       body: JSON.stringify({ prompt, contextType }),
     }),
 };
+
+export const api = IS_STATIC_MODE ? staticApi : serverApi;

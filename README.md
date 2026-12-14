@@ -2,7 +2,11 @@
 
 面向电商商家的 AI 商品图片与视觉创作工坊（React + Vite + Tailwind CSS + Express + Node SQLite）。
 
-## 一键部署上线
+## 在线访问（GitHub Pages）
+
+- **在线体验地址**：https://ayaily.github.io/ecom-studio/（推送到 `main` 分支自动通过 GitHub Actions 构建发布）
+
+## 全栈自托管（可选）
 
 ### 方式一：Render 一键 Blueprint 部署（推荐 · 免费套餐即可运行全栈）
 
