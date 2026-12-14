@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#d6b898"/>
+      <stop offset="100%" stop-color="#a8825d"/>
+    </linearGradient>
+    <radialGradient id="spot" cx="50%" cy="28%" r="52%">
+      <stop offset="0%" stop-color="#f6e5d2" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#f6e5d2" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fade" x1="0%" y1="60%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#a8825d" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#a8825d" stop-opacity="0.88"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="800" fill="url(#bg)"/>
+  <circle cx="300" cy="240" r="290" fill="url(#spot)"/>
+  <rect x="34" y="34" width="532" height="732" rx="22" fill="none" stroke="#18181b" stroke-opacity="0.12" stroke-width="1.5"/>
+  <text x="58" y="84" fill="rgba(24,24,27,0.58)" font-family="Helvetica Neue, Arial, sans-serif" font-size="16" letter-spacing="4" font-weight="600">WARM SAND</text>
+  <g color="#5c3d24">
+    <path d="M248 206 C248 160 280 138 300 138 C320 138 352 160 352 206 C352 250 328 274 300 274 C272 274 248 250 248 206 Z" fill="currentColor" opacity="0.88"/>
+           <path d="M192 332 C215 292 258 284 300 284 C342 284 385 292 408 332 L430 670 L170 670 Z" fill="currentColor" opacity="0.9"/>
+           <circle cx="300" cy="360" r="6" fill="rgba(255,255,255,0.5)"/><circle cx="300" cy="405" r="6" fill="rgba(255,255,255,0.5)"/>
+  </g>
+  <rect width="600" height="800" fill="url(#fade)"/>
+  <text x="56" y="704" fill="#18181b" font-family="PingFang SC, Helvetica Neue, sans-serif" font-size="38" font-weight="700">奶油裸感</text>
+  <text x="56" y="740" fill="rgba(24,24,27,0.58)" font-family="PingFang SC, Helvetica Neue, sans-serif" font-size="18">通勤套装 · 商业摄影预设</text>
+</svg>
