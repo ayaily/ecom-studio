@@ -10,8 +10,8 @@ services:
       - key: AI_PROVIDER
         value: demo
       - key: GEMINI_API_KEY
-        sync: false
+        value: ""
       - key: OPENAI_API_KEY
-        sync: false
+        value: ""
       - key: OPENAI_BASE_URL
         value: https://api.openai.com/v1
