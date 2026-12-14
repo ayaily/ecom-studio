@@ -26,6 +26,8 @@ db.exec(`
     points INTEGER NOT NULL DEFAULT 200,
     level TEXT NOT NULL DEFAULT '标准会员',
     last_checkin_date TEXT,
+    referral_code TEXT,
+    auto_download INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
@@ -40,6 +42,8 @@ db.exec(`
     id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
     delta INTEGER NOT NULL,
+    category TEXT NOT NULL DEFAULT 'generate',
+    balance_after INTEGER,
     reason TEXT NOT NULL,
     task_id TEXT,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
@@ -78,6 +82,8 @@ db.exec(`
     aspect_ratio TEXT NOT NULL DEFAULT '3:4',
     prompt TEXT NOT NULL DEFAULT '',
     caption TEXT NOT NULL DEFAULT '',
+    product_id TEXT DEFAULT '',
+    publish_status TEXT NOT NULL DEFAULT 'unpublished',
     is_favorite INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (datetime('now')),
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
@@ -94,11 +100,75 @@ db.exec(`
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
   );
 
+  CREATE TABLE IF NOT EXISTS buyer_templates (
+    id TEXT PRIMARY KEY,
+    user_id TEXT,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    images_json TEXT NOT NULL DEFAULT '[]',
+    is_preset INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+  );
+
+  CREATE TABLE IF NOT EXISTS orders (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    order_type TEXT NOT NULL DEFAULT 'recharge',
+    title TEXT NOT NULL,
+    amount_cny REAL NOT NULL DEFAULT 0,
+    points_base INTEGER NOT NULL DEFAULT 0,
+    points_bonus INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT 'paid',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS referrals (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    invitee_account TEXT NOT NULL,
+    first_recharge_points INTEGER NOT NULL DEFAULT 0,
+    reward_points INTEGER NOT NULL DEFAULT 0,
+    status TEXT NOT NULL DEFAULT '已发放',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS shops (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    shop_name TEXT NOT NULL,
+    platform TEXT NOT NULL DEFAULT '淘宝',
+    shop_id TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'owner',
+    owner_account TEXT NOT NULL,
+    shared_accounts_json TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'active',
+    expires_at TEXT NOT NULL DEFAULT '2027-12-31',
+    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
   CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
   );
 `);
+
+// Safe migrations for existing studio.db files
+const safeAlter = (sql: string) => {
+  try {
+    db.exec(sql);
+  } catch {
+    // column already exists
+  }
+};
+safeAlter('ALTER TABLE users ADD COLUMN referral_code TEXT');
+safeAlter('ALTER TABLE users ADD COLUMN auto_download INTEGER NOT NULL DEFAULT 0');
+safeAlter("ALTER TABLE points_log ADD COLUMN category TEXT NOT NULL DEFAULT 'generate'");
+safeAlter('ALTER TABLE points_log ADD COLUMN balance_after INTEGER');
+safeAlter("ALTER TABLE assets ADD COLUMN product_id TEXT DEFAULT ''");
+safeAlter("ALTER TABLE assets ADD COLUMN publish_status TEXT NOT NULL DEFAULT 'unpublished'");
 
 export interface AISettings {
   provider: 'demo' | 'gemini' | 'openai';
@@ -156,7 +226,7 @@ export function saveAISettings(patch: Partial<AISettings>): AISettings {
   return getAISettings();
 }
 
-// Seed preset model groups for 批量换装
+// Seed preset model groups
 const presetGroups = [
   {
     id: 'preset-korean-commute',
@@ -183,4 +253,27 @@ const insertPreset = db.prepare(
 );
 for (const g of presetGroups) {
   insertPreset.run(g.id, g.name, g.description, JSON.stringify(g.images));
+}
+
+// Seed preset buyer show templates
+const presetBuyerTemplates = [
+  {
+    id: 'preset-buyer-home',
+    name: '居家自然光实拍模板',
+    description: '3 组温馨室内窗光与开箱角度，高信任度转化',
+    images: ['/showcase/case-soft-mist.svg', '/showcase/case-cream-nude.svg', '/showcase/case-pure-white.svg'],
+  },
+  {
+    id: 'preset-buyer-ootd',
+    name: '日常 OOTD 街拍买家秀',
+    description: '3 组自然出门抓拍视角，适配女装连衣裙/外套',
+    images: ['/showcase/case-riviera-holiday.svg', '/showcase/case-garden-print.svg', '/showcase/case-floral-vintage.svg'],
+  },
+];
+
+const insertBuyerPreset = db.prepare(
+  'INSERT OR IGNORE INTO buyer_templates (id, user_id, name, description, images_json, is_preset) VALUES (?, NULL, ?, ?, ?, 1)'
+);
+for (const t of presetBuyerTemplates) {
+  insertBuyerPreset.run(t.id, t.name, t.description, JSON.stringify(t.images));
 }

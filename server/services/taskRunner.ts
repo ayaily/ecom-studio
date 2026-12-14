@@ -30,6 +30,7 @@ function updateTaskProgress(taskId: string, status: string, progress: number, er
 function insertAsset(asset: {
   userId: string;
   taskId: string;
+  kind?: 'image' | 'video';
   moduleType: string;
   url: string;
   localPath: string;
@@ -38,15 +39,17 @@ function insertAsset(asset: {
   aspectRatio: string;
   prompt: string;
   caption: string;
+  productId?: string;
 }) {
   const id = `ast_${crypto.randomUUID().slice(0, 12)}`;
   db.prepare(
-    `INSERT INTO assets (id, user_id, task_id, kind, module_type, url, local_path, width, height, aspect_ratio, prompt, caption)
-     VALUES (?, ?, ?, 'image', ?, ?, ?, ?, ?, ?, ?, ?)`
+    `INSERT INTO assets (id, user_id, task_id, kind, module_type, url, local_path, width, height, aspect_ratio, prompt, caption, product_id)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     id,
     asset.userId,
     asset.taskId,
+    asset.kind || 'image',
     asset.moduleType,
     asset.url,
     asset.localPath,
@@ -54,7 +57,8 @@ function insertAsset(asset: {
     asset.height,
     asset.aspectRatio,
     asset.prompt,
-    asset.caption
+    asset.caption,
+    asset.productId || ''
   );
   return id;
 }
@@ -245,6 +249,59 @@ async function runTask(taskId: string) {
           caption: `链接裂变重绘主图 #${i + 1}`,
         });
       });
+    } else if (task.type === 'sku_search') {
+      const skus = (params.skus as Array<{ skuId: string; label: string; image: string }>) || [];
+      skus.forEach((sku, i) => {
+        jobs.push({
+          prompt: `高点击率电商 SKU 搜索白底/浅灰棚拍图，规格：${sku.label}，主体清晰端正无遮挡，柔和商业无影光。`,
+          aspectRatio: '1:1',
+          quality: '2K',
+          referenceFiles: sku.image ? [sku.image] : [],
+          moduleLabel: 'SKU搜索图',
+          badgeText: `SKU · ${sku.label}`,
+          caption: `SKU搜索图 (${sku.skuId} · ${sku.label})`,
+        });
+      });
+    } else if (task.type === 'search_material') {
+      const mode = params.mode === 'replica' ? 'replica' : 'shop';
+      const aspectRatio = params.aspectRatio === '1:1' ? '1:1' : '3:4';
+      const garmentPart = String(params.garmentPart || '自动');
+      const count = mode === 'replica' ? 4 : 6;
+      const copySnippets = [
+        '爆款高转化主图｜高级极简显气质，一眼种草下单',
+        '细节实拍放大｜面料垂坠有质感，搜索流高点击首图',
+        '通勤/约会百搭｜显瘦剪裁不挑身材，回头率拉满',
+        '秋冬氛围感大片｜柔和自然光线，高客单高级质感',
+        '多场景穿搭推荐｜推荐流猜你喜欢高曝光构图',
+        '核心卖点直出｜干净留白背景，商品主角极致吸睛',
+      ];
+      for (let i = 0; i < count; i++) {
+        jobs.push({
+          prompt: `电商搜推高点击素材（${mode === 'replica' ? `复刻模式·服饰部位:${garmentPart}` : '店铺链接'}）：${task.prompt || copySnippets[i % copySnippets.length]}`,
+          aspectRatio,
+          quality: '2K',
+          referenceFiles: inputFiles,
+          moduleLabel: '搜推素材',
+          badgeText: `搜推套图 · 第 ${i + 1} 张`,
+          caption: `【搜推文案】${copySnippets[i % copySnippets.length]}`,
+        });
+      }
+    } else if (task.type === 'video_gen') {
+      const aspectRatio = params.aspectRatio === '16:9' ? '16:9' : '9:16';
+      const duration = Number(params.duration) || 10;
+      const removeText = Boolean(params.removeText);
+      const count = Math.min(Math.max(Number(params.count) || 1, 1), 3);
+      for (let i = 0; i < count; i++) {
+        jobs.push({
+          prompt: `电商商品短视频分镜（${aspectRatio} · ${duration}秒 · ${removeText ? '纯净去文案' : '含字幕节奏'}）：${task.prompt || '缓慢推近展示商品精致材质纹理，柔和高级商业光影流转'}`,
+          aspectRatio,
+          quality: '1K',
+          referenceFiles: inputFiles,
+          moduleLabel: '视频生成',
+          badgeText: `720p · ${duration}s 视频预览 #${i + 1}`,
+          caption: `商品短视频 (${aspectRatio} · 720p · ${duration}秒${removeText ? ' · 已去文案' : ''})`,
+        });
+      }
     }
 
     if (jobs.length === 0) {

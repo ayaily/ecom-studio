@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Sparkles, ChevronDown, Wand2, Loader2, Check, ImagePlus } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Sparkles, ChevronDown, Wand2, Loader2, Check, ImagePlus, FolderOpen, AlertTriangle } from 'lucide-react';
 import { api } from '../../api';
 import { SHOWCASE_CATEGORIES, SHOWCASE_ITEMS } from '../../data/showcases';
 import type { PublicAISettings, ShowcaseItem, TaskItem, UploadedImage } from '../../types';
@@ -20,9 +20,9 @@ interface FreeGenerateTabProps {
   onToast: (msg: string, tone?: 'default' | 'success' | 'error') => void;
 }
 
-type SubTab = 'free' | 'ctr' | 'resize';
+type SubTab = 'free' | 'ctr' | 'resize' | 'sku';
 
-const ASPECT_RATIOS = ['1:1', '3:4', '4:3', '2:3', '3:2', '9:16', '16:9'];
+const ASPECT_RATIOS = ['1:1', '3:4', '4:3', '2:3', '3:2', '9:16', '16:9', '21:9'];
 
 export const FreeGenerateTab: React.FC<FreeGenerateTabProps> = ({
   settings,
@@ -58,6 +58,16 @@ export const FreeGenerateTab: React.FC<FreeGenerateTabProps> = ({
   const [resizeImgs, setResizeImgs] = useState<UploadedImage[]>([]);
   const [resizeTarget, setResizeTarget] = useState<'3:4' | '1:1'>('3:4');
   const [resizeLayout, setResizeLayout] = useState<'fidelity' | 'smart'>('fidelity');
+  const [rejectedLowResCount, setRejectedLowResCount] = useState(0);
+  const folderInputRef = useRef<HTMLInputElement>(null);
+
+  // SubTab 4: SKU Search
+  const [skuLinks, setSkuLinks] = useState('');
+  const [readingSku, setReadingSku] = useState(false);
+  const [skuProducts, setSkuProducts] = useState<
+    Array<{ productId: string; title: string; skus: Array<{ skuId: string; label: string; image: string }> }>
+  >([]);
+  const [selectedSkuIds, setSelectedSkuIds] = useState<string[]>([]);
 
   useEffect(() => {
     if (pendingReference) {
@@ -168,6 +178,80 @@ export const FreeGenerateTab: React.FC<FreeGenerateTabProps> = ({
     }
   };
 
+  const filterResizeImages = (next: UploadedImage[]) => {
+    let rejected = 0;
+    const kept = next.filter((img) => {
+      if (img.width && img.height && Math.min(img.width, img.height) < 500) {
+        rejected++;
+        return false;
+      }
+      return true;
+    });
+    if (rejected > 0) {
+      setRejectedLowResCount((c) => c + rejected);
+      onToast(`已自动拦截 ${rejected} 张短边小于 500px 的低清图`, 'error');
+    }
+    setResizeImgs(kept.slice(0, 20));
+  };
+
+  const handleFolderPick = async (files: FileList | null) => {
+    if (!files || files.length === 0) return;
+    const valid = Array.from(files).filter((f) => f.type.startsWith('image/')).slice(0, 20);
+    if (valid.length === 0) {
+      onToast('该文件夹内未找到图片文件', 'error');
+      return;
+    }
+    try {
+      const uploaded = await api.uploadFiles(valid);
+      filterResizeImages([...resizeImgs, ...uploaded]);
+      onToast(`已从文件夹导入 ${uploaded.length} 张图片`, 'success');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '文件夹导入失败', 'error');
+    } finally {
+      if (folderInputRef.current) folderInputRef.current.value = '';
+    }
+  };
+
+  const handleReadSkus = async () => {
+    if (!skuLinks.trim()) {
+      onToast('请先粘贴商品链接或商品 ID', 'error');
+      return;
+    }
+    setReadingSku(true);
+    try {
+      const res = await api.readSkus(skuLinks);
+      setSkuProducts(res.products);
+      const allIds = res.products.flatMap((p) => p.skus.map((s) => s.skuId));
+      setSelectedSkuIds(allIds);
+      onToast(`已读取 ${res.products.length} 款商品，共 ${allIds.length} 个 SKU`, 'success');
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '读取 SKU 失败', 'error');
+    } finally {
+      setReadingSku(false);
+    }
+  };
+
+  const handleSubmitSku = async () => {
+    const allSkus = skuProducts.flatMap((p) => p.skus);
+    const chosen = allSkus.filter((s) => selectedSkuIds.includes(s.skuId));
+    if (chosen.length === 0) {
+      onToast('请先读取并勾选至少 1 个 SKU', 'error');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await onSubmitTask({
+        type: 'sku_search',
+        title: `SKU搜索图 · ${chosen.length} 个规格`,
+        prompt: '高点击率 SKU 白底/浅灰搜索主图批量制作',
+        params: { skus: chosen },
+        inputFiles: chosen.map((c) => c.image),
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleSubmitResize = async () => {
     if (resizeImgs.length === 0) {
       onToast('请至少上传 1 张需要改比例的商品主图', 'error');
@@ -205,6 +289,7 @@ export const FreeGenerateTab: React.FC<FreeGenerateTabProps> = ({
             { id: 'free' as const, label: '自由创作', dot: false },
             { id: 'ctr' as const, label: '高点击率复刻', dot: true },
             { id: 'resize' as const, label: '主图改比例', dot: true },
+            { id: 'sku' as const, label: 'SKU搜索图', dot: false },
           ].map((t) => {
             const active = subTab === t.id;
             return (
@@ -518,17 +603,45 @@ export const FreeGenerateTab: React.FC<FreeGenerateTabProps> = ({
         {/* SUBTAB 3: 主图改比例 */}
         {subTab === 'resize' && (
           <div className="space-y-4">
-            <UploadSlot
-              label="批量传图"
-              subLabel={`必填 · ${resizeImgs.length}/20`}
-              multiple
-              maxCount={20}
-              images={resizeImgs}
-              onChange={setResizeImgs}
-              onError={(m) => onToast(m, 'error')}
-            />
+            <div className="flex flex-wrap items-start gap-3">
+              <UploadSlot
+                label="批量传图"
+                subLabel={`必填 · ${resizeImgs.length}/20`}
+                multiple
+                maxCount={20}
+                images={resizeImgs}
+                onChange={filterResizeImages}
+                onError={(m) => onToast(m, 'error')}
+              />
+              <button
+                type="button"
+                onClick={() => folderInputRef.current?.click()}
+                className="upload-slot-box w-[106px] h-[132px] rounded-2xl flex flex-col items-center justify-center gap-1.5 text-center px-2 cursor-pointer shrink-0"
+              >
+                <FolderOpen size={20} className="text-[var(--text-secondary)]" />
+                <span className="text-xs font-medium text-[var(--text-secondary)]">选文件夹</span>
+                <span className="text-[11px] text-[var(--text-muted)]">批量导入</span>
+              </button>
+              <input
+                ref={folderInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                webkitdirectory=""
+                className="hidden"
+                onChange={(e) => void handleFolderPick(e.target.files)}
+              />
+            </div>
+
+            {rejectedLowResCount > 0 && (
+              <div className="flex items-center gap-1.5 text-xs text-amber-400">
+                <AlertTriangle size={13} />
+                <span>已自动拦截 {rejectedLowResCount} 张短边 &lt; 500px 的低清图，保证输出主图清晰度。</span>
+              </div>
+            )}
+
             <p className="text-xs text-[var(--text-muted)]">
-              支持批量上传商品主图，本地后端使用高画质引擎无损扩边/智能留白，精准输出 1440×1920（3:4）或 1440×1440（1:1）电商标准主图。
+              支持批量上传或选整个文件夹（自动拒收短边 &lt; 500px 图片），无损扩边/智能排版输出 1440×1920（3:4）或 1440×1440（1:1）电商标准主图。
             </p>
             <div className="pt-4 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2.5 text-xs">
@@ -592,6 +705,96 @@ export const FreeGenerateTab: React.FC<FreeGenerateTabProps> = ({
                 </button>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* SUBTAB 4: SKU搜索图 */}
+        {subTab === 'sku' && (
+          <div className="space-y-4">
+            <textarea
+              rows={4}
+              value={skuLinks}
+              onChange={(e) => setSkuLinks(e.target.value)}
+              placeholder={`贴商品链接或 ID，一行一个（可多个）\n例如：\nhttps://item.taobao.com/item.htm?id=7890123456`}
+              className="w-full rounded-2xl p-4 studio-surface-2 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none resize-none"
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSkuLinks('https://item.taobao.com/item.htm?id=7890123456')}
+                  className="h-9 px-3 rounded-xl studio-surface-2 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  填入示例 ID
+                </button>
+                <button
+                  type="button"
+                  disabled={readingSku || !skuLinks.trim()}
+                  onClick={() => void handleReadSkus()}
+                  className="h-9 px-4 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent)]/40 text-[var(--accent)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+                >
+                  {readingSku && <Loader2 size={13} className="animate-spin" />}
+                  读取 SKU
+                </button>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <span className="text-xs text-[var(--text-secondary)] flex items-center gap-1">
+                  <Sparkles size={13} className="text-[var(--accent)]" />约 {selectedSkuIds.length * 2} 点
+                </span>
+                <button
+                  type="button"
+                  disabled={submitting || selectedSkuIds.length === 0}
+                  onClick={() => void handleSubmitSku()}
+                  className="h-9 px-5 rounded-xl text-sm font-semibold cursor-pointer disabled:cursor-not-allowed inline-flex items-center gap-1.5"
+                  style={{
+                    backgroundColor:
+                      submitting || selectedSkuIds.length === 0 ? 'var(--cta-disabled-bg)' : 'var(--cta-bg)',
+                    color: submitting || selectedSkuIds.length === 0 ? 'var(--cta-disabled-text)' : 'var(--cta-text)',
+                  }}
+                >
+                  {submitting && <Loader2 size={14} className="animate-spin" />}
+                  生成
+                </button>
+              </div>
+            </div>
+
+            {skuProducts.length > 0 && (
+              <div className="space-y-3 pt-2 border-t border-[var(--border-subtle)]">
+                {skuProducts.map((prod) => (
+                  <div key={prod.productId} className="p-3 rounded-2xl studio-surface-2 space-y-2">
+                    <div className="text-xs font-semibold text-[var(--text-primary)]">{prod.title}</div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {prod.skus.map((sku) => {
+                        const checked = selectedSkuIds.includes(sku.skuId);
+                        return (
+                          <button
+                            key={sku.skuId}
+                            type="button"
+                            onClick={() =>
+                              setSelectedSkuIds((prev) =>
+                                prev.includes(sku.skuId) ? prev.filter((id) => id !== sku.skuId) : [...prev, sku.skuId]
+                              )
+                            }
+                            className={`p-2 rounded-xl border flex items-center gap-2.5 text-left transition-all cursor-pointer ${
+                              checked
+                                ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                                : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] opacity-70'
+                            }`}
+                          >
+                            <img src={sku.image} alt="" className="w-10 h-12 rounded-lg object-cover shrink-0" />
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-medium text-[var(--text-primary)] truncate">{sku.label}</div>
+                              <div className="text-[10px] text-[var(--text-muted)] truncate">{sku.skuId}</div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </div>

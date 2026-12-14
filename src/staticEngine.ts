@@ -1,4 +1,19 @@
-import type { AssetItem, ModelGroup, PointsLogItem, PublicAISettings, TaskItem, UploadedImage, UserInfo } from './types';
+import type {
+  AssetItem,
+  BuyerShowTemplate,
+  DiscountInfo,
+  ModelGroup,
+  OrderRecord,
+  PointsLogItem,
+  ProfileAnalytics,
+  PublicAISettings,
+  ReferralSummary,
+  ShopBinding,
+  TaskItem,
+  UploadedImage,
+  UserInfo,
+} from './types';
+import { DISCOUNT_TIERS, RECHARGE_PACKAGES } from './data/showcases';
 
 const PREFIX = 'ecom_studio_static_v1_';
 const DB_NAME = 'ecom_studio_media_db';
@@ -598,6 +613,7 @@ const COST_MAP: Record<string, (p: Record<string, unknown>, inputCount: number) 
   free_generate: (p) => Math.max(1, Number(p.count) || 1) * 2,
   ctr_replica: (p) => Math.max(1, Array.isArray(p.viralRefs) ? p.viralRefs.length : 1) * Math.max(1, Number(p.countPerViral) || 1) * 2,
   aspect_resize: (_p, n) => Math.max(1, n),
+  sku_search: (p, n) => Math.max(1, Array.isArray(p.skus) ? p.skus.length : n) * 2,
   buyer_show: (p) => Math.max(4, Math.round(((Number(p.count) || 9) / 9) * 12)),
   buyer_show_replica: (p) => Math.max(1, Array.isArray(p.refImgs) ? p.refImgs.length : 1) * 2,
   batch_tryon: (p) =>
@@ -606,17 +622,193 @@ const COST_MAP: Record<string, (p: Record<string, unknown>, inputCount: number) 
     Math.max(1, Number(p.perModelCount) || 1) *
     2,
   link_fission: (p, n) => Math.max(1, Array.isArray(p.selectedImages) ? p.selectedImages.length : n) * 2,
+  search_material: (p) => (p.mode === 'replica' ? 12 : Math.max(1, Number(p.linkCount) || 1) * 18),
+  video_gen: (p) => Math.max(1, Number(p.count) || 1) * 28,
 };
 
 const TITLE_PREFIX: Record<string, string> = {
   free_generate: '自由生图',
   ctr_replica: '高点击率复刻',
   aspect_resize: '主图改比例',
+  sku_search: 'SKU搜索图',
   buyer_show: '买家秀生成',
   buyer_show_replica: '买家秀 1:1 复刻',
   batch_tryon: '批量换装',
   link_fission: '链接裂变',
+  search_material: '搜推素材',
+  video_gen: '视频生成',
 };
+
+function getPresetBuyerTemplates(): BuyerShowTemplate[] {
+  return [
+    {
+      id: 'preset-buyer-home',
+      user_id: null,
+      name: '居家自然光实拍模板',
+      description: '3 组温馨室内窗光与开箱角度，高信任度转化',
+      images: [
+        baseUrlPath('showcase/case-soft-mist.svg'),
+        baseUrlPath('showcase/case-cream-nude.svg'),
+        baseUrlPath('showcase/case-pure-white.svg'),
+      ],
+      is_preset: 1,
+    },
+    {
+      id: 'preset-buyer-ootd',
+      user_id: null,
+      name: '日常 OOTD 街拍买家秀',
+      description: '3 组自然出门抓拍视角，适配女装连衣裙/外套',
+      images: [
+        baseUrlPath('showcase/case-riviera-holiday.svg'),
+        baseUrlPath('showcase/case-garden-print.svg'),
+        baseUrlPath('showcase/case-floral-vintage.svg'),
+      ],
+      is_preset: 1,
+    },
+  ];
+}
+
+// Generate a real playable short WebM motion showcase video in-browser via Canvas + MediaRecorder
+async function renderDemoVideoWebM(options: {
+  prompt: string;
+  aspectRatio: string;
+  durationSec: number;
+  sourceImages?: string[];
+  badgeText: string;
+}): Promise<{ dataUrl: string; kind: 'video' | 'image'; width: number; height: number }> {
+  const isLandscape = options.aspectRatio === '16:9';
+  const width = isLandscape ? 960 : 540;
+  const height = isLandscape ? 540 : 960;
+
+  // Fallback to high-res studio image if MediaRecorder unavailable
+  if (typeof MediaRecorder === 'undefined' || !HTMLCanvasElement.prototype.captureStream) {
+    const imgRes = await renderDemoCanvas({
+      moduleLabel: '视频生成',
+      prompt: options.prompt,
+      aspectRatio: options.aspectRatio,
+      variantIndex: 0,
+      sourceImages: options.sourceImages,
+      badgeText: options.badgeText,
+    });
+    return { ...imgRes, kind: 'image' };
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+
+  let heroImg: HTMLImageElement | null = null;
+  if (options.sourceImages && options.sourceImages.length > 0) {
+    try {
+      const disp = await resolveDisplayUrl(options.sourceImages[0]);
+      if (disp) heroImg = await loadImageElement(disp);
+    } catch {
+      // ignore
+    }
+  }
+
+  const mimeType = MediaRecorder.isTypeSupported('video/webm;codecs=vp9')
+    ? 'video/webm;codecs=vp9'
+    : MediaRecorder.isTypeSupported('video/webm')
+      ? 'video/webm'
+      : '';
+
+  if (!mimeType) {
+    const imgRes = await renderDemoCanvas({
+      moduleLabel: '视频生成',
+      prompt: options.prompt,
+      aspectRatio: options.aspectRatio,
+      variantIndex: 0,
+      sourceImages: options.sourceImages,
+      badgeText: options.badgeText,
+    });
+    return { ...imgRes, kind: 'image' };
+  }
+
+  const stream = canvas.captureStream(24);
+  const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 1_400_000 });
+  const chunks: Blob[] = [];
+  recorder.ondataavailable = (e) => {
+    if (e.data.size > 0) chunks.push(e.data);
+  };
+
+  const done = new Promise<string>((resolve) => {
+    recorder.onstop = () => {
+      const blob = new Blob(chunks, { type: 'video/webm' });
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.readAsDataURL(blob);
+    };
+  });
+
+  recorder.start();
+  const totalFrames = 36; // ~1.5s smooth looping pan/zoom showcase clip
+  for (let f = 0; f < totalFrames; f++) {
+    const t = f / (totalFrames - 1);
+    const zoom = 1 + t * 0.1;
+
+    const grad = ctx.createLinearGradient(0, 0, width, height);
+    grad.addColorStop(0, '#121318');
+    grad.addColorStop(1, '#261c28');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+
+    // Moving studio light orb
+    const gx = width * (0.25 + 0.5 * Math.sin(t * Math.PI));
+    const gy = height * (0.28 + 0.12 * Math.cos(t * Math.PI * 2));
+    const orb = ctx.createRadialGradient(gx, gy, 10, gx, gy, width * 0.55);
+    orb.addColorStop(0, 'rgba(229,72,77,0.36)');
+    orb.addColorStop(1, 'rgba(229,72,77,0)');
+    ctx.fillStyle = orb;
+    ctx.fillRect(0, 0, width, height);
+
+    if (heroImg) {
+      const cw = Math.round(width * 0.78);
+      const ch = Math.round(height * 0.64);
+      const cx = Math.round((width - cw) / 2);
+      const cy = Math.round(height * 0.11);
+      ctx.save();
+      drawRoundedRect(ctx, cx, cy, cw, ch, 24);
+      ctx.clip();
+      const zw = cw * zoom;
+      const zh = ch * zoom;
+      drawImageCover(ctx, heroImg, cx - (zw - cw) / 2, cy - (zh - ch) / 2, zw, zh);
+      ctx.restore();
+    } else {
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      drawRoundedRect(ctx, width * 0.14, height * 0.16, width * 0.72, height * 0.54, 24);
+      ctx.fill();
+      ctx.fillStyle = '#f5f5f7';
+      ctx.font = `700 ${Math.round(width * 0.055)}px -apple-system, "PingFang SC", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('AI 商业短视频', width * 0.5, height * 0.43);
+    }
+
+    // Progress shimmer bar & caption
+    ctx.fillStyle = 'rgba(12,12,16,0.72)';
+    drawRoundedRect(ctx, width * 0.08, height * 0.8, width * 0.84, height * 0.12, 16);
+    ctx.fill();
+    ctx.fillStyle = '#f59e0b';
+    ctx.textAlign = 'left';
+    ctx.font = `600 ${Math.round(width * 0.028)}px -apple-system, "PingFang SC", sans-serif`;
+    ctx.fillText(options.badgeText, width * 0.12, height * 0.855);
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.font = `400 ${Math.round(width * 0.026)}px -apple-system, "PingFang SC", sans-serif`;
+    ctx.fillText((options.prompt || '商业短视频动效预览').slice(0, 24), width * 0.12, height * 0.895);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.18)';
+    ctx.fillRect(width * 0.08, height * 0.945, width * 0.84, 4);
+    ctx.fillStyle = '#ef5350';
+    ctx.fillRect(width * 0.08, height * 0.945, width * 0.84 * t, 4);
+
+    await new Promise((r) => setTimeout(r, 38));
+  }
+
+  recorder.stop();
+  const dataUrl = await done;
+  return { dataUrl, kind: 'video', width, height };
+}
 
 function updateStoredTask(taskId: string, patch: Partial<TaskItem>) {
   const tasks = readJson<TaskItem[]>('tasks', []);
@@ -652,6 +844,8 @@ async function runStaticTask(taskId: string) {
       resizeSource?: string;
       resizeTarget?: '3:4' | '1:1';
       resizeLayout?: 'fidelity' | 'smart';
+      isVideo?: boolean;
+      duration?: number;
     }
     const jobs: Job[] = [];
 
@@ -779,6 +973,61 @@ async function runStaticTask(taskId: string) {
           caption: `链接裂变重绘主图 #${i + 1}`,
         });
       });
+    } else if (task.type === 'sku_search') {
+      const skus = (params.skus as Array<{ skuId: string; label: string; image: string }>) || [];
+      skus.forEach((sku) => {
+        jobs.push({
+          prompt: `高点击率电商 SKU 搜索白底棚拍图 · ${sku.label}`,
+          aspectRatio: '1:1',
+          quality: '2K',
+          refs: sku.image ? [sku.image] : [],
+          moduleLabel: 'SKU搜索图',
+          badge: `SKU · ${sku.label}`,
+          caption: `SKU搜索图 (${sku.skuId} · ${sku.label})`,
+        });
+      });
+    } else if (task.type === 'search_material') {
+      const mode = params.mode === 'replica' ? 'replica' : 'shop';
+      const aspectRatio = params.aspectRatio === '1:1' ? '1:1' : '3:4';
+      const garmentPart = String(params.garmentPart || '自动');
+      const count = mode === 'replica' ? 4 : 6;
+      const copySnippets = [
+        '爆款高转化主图｜高级极简显气质，一眼种草下单',
+        '细节实拍放大｜面料垂坠有质感，搜索流高点击首图',
+        '通勤/约会百搭｜显瘦剪裁不挑身材，回头率拉满',
+        '秋冬氛围感大片｜柔和自然光线，高客单高级质感',
+        '多场景穿搭推荐｜推荐流猜你喜欢高曝光构图',
+        '核心卖点直出｜干净留白背景，商品主角极致吸睛',
+      ];
+      for (let i = 0; i < count; i++) {
+        jobs.push({
+          prompt: `电商搜推素材（${mode === 'replica' ? `复刻·部位:${garmentPart}` : '店铺链接'}）：${task.prompt || copySnippets[i % copySnippets.length]}`,
+          aspectRatio,
+          quality: '2K',
+          refs: inputFiles,
+          moduleLabel: '搜推素材',
+          badge: `搜推套图 · 第 ${i + 1} 张`,
+          caption: `【搜推文案】${copySnippets[i % copySnippets.length]}`,
+        });
+      }
+    } else if (task.type === 'video_gen') {
+      const aspectRatio = params.aspectRatio === '16:9' ? '16:9' : '9:16';
+      const duration = Number(params.duration) || 10;
+      const removeText = Boolean(params.removeText);
+      const count = Math.min(Math.max(Number(params.count) || 1, 1), 3);
+      for (let i = 0; i < count; i++) {
+        jobs.push({
+          prompt: task.prompt || '缓慢推近展示商品材质细节，商业柔光氛围流转',
+          aspectRatio,
+          quality: '1K',
+          refs: inputFiles,
+          moduleLabel: '视频生成',
+          badge: `720p · ${aspectRatio} · ${duration}s`,
+          caption: `商品短视频 (${aspectRatio} · 720p · ${duration}秒${removeText ? ' · 已去文案' : ''})`,
+          isVideo: true,
+          duration,
+        });
+      }
     }
 
     let usedProvider = task.provider;
@@ -787,8 +1036,21 @@ async function runStaticTask(taskId: string) {
       let outDataUrl = '';
       let width = 1024;
       let height = 1365;
+      let outKind: 'image' | 'video' = 'image';
 
-      if (job.isResize && job.resizeSource) {
+      if (job.isVideo) {
+        const vid = await renderDemoVideoWebM({
+          prompt: job.prompt,
+          aspectRatio: job.aspectRatio,
+          durationSec: job.duration || 10,
+          sourceImages: job.refs,
+          badgeText: job.badge,
+        });
+        outDataUrl = vid.dataUrl;
+        width = vid.width;
+        height = vid.height;
+        outKind = vid.kind;
+      } else if (job.isResize && job.resizeSource) {
         await new Promise((r) => setTimeout(r, 250));
         const res = await renderResizeCanvas(job.resizeSource, job.resizeTarget || '3:4', job.resizeLayout || 'fidelity');
         outDataUrl = res.dataUrl;
@@ -819,7 +1081,7 @@ async function runStaticTask(taskId: string) {
         id: uid('ast'),
         user_id: task.user_id,
         task_id: taskId,
-        kind: 'image',
+        kind: outKind,
         module_type: task.type,
         url: storedKey,
         width,
@@ -827,9 +1089,25 @@ async function runStaticTask(taskId: string) {
         aspect_ratio: job.aspectRatio,
         prompt: job.prompt,
         caption: job.caption,
+        publish_status: 'unpublished',
         is_favorite: 0,
         created_at: nowStr(),
       });
+
+      // Auto download if enabled in user settings
+      const curUser = readJson<UserInfo | null>('user', null);
+      if (curUser?.auto_download && outDataUrl) {
+        try {
+          const a = document.createElement('a');
+          a.href = outDataUrl;
+          a.download = `${taskId}_${i + 1}.${outKind === 'video' ? 'webm' : 'png'}`;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+        } catch {
+          // ignore
+        }
+      }
 
       const pct = Math.min(95, Math.round(((i + 1) / jobs.length) * 90) + 5);
       updateStoredTask(taskId, { status: 'running', progress: pct, provider: usedProvider });
@@ -846,7 +1124,7 @@ async function runStaticTask(taskId: string) {
       writeJson('user', user);
       const logs = readJson<PointsLogItem[]>('points_log', []);
       writeJson('points_log', [
-        { id: uid('pl'), delta: task.cost_points, reason: `任务失败退回积分：${task.title}`, task_id: taskId, created_at: nowStr() },
+        { id: uid('pl'), delta: task.cost_points, category: 'refund', balance_after: user.points, reason: `任务失败退回积分：${task.title}`, task_id: taskId, created_at: nowStr() },
         ...logs,
       ]);
     }
@@ -906,6 +1184,8 @@ export const staticApi = {
         {
           id: uid('pl'),
           delta: bonus,
+          category: 'invite',
+          balance_after: bonus,
           reason: payload.inviteCode?.trim() ? '新用户注册 + 邀请码奖励' : '新用户注册赠送体验积分',
           created_at: nowStr(),
         },
@@ -943,7 +1223,7 @@ export const staticApi = {
     user.last_checkin_date = today;
     writeJson('user', user);
     const logs = readJson<PointsLogItem[]>('points_log', []);
-    writeJson('points_log', [{ id: uid('pl'), delta: 20, reason: '每日签到奖励', created_at: nowStr() }, ...logs]);
+    writeJson('points_log', [{ id: uid('pl'), delta: 20, category: 'checkin', balance_after: user.points, reason: '每日签到奖励', created_at: nowStr() }, ...logs]);
     return { ok: true, alreadyCheckedIn: false, points: user.points, reward: 20, message: '签到成功，获得 +20 积分' };
   },
 
@@ -953,7 +1233,7 @@ export const staticApi = {
     user.points += 100;
     writeJson('user', user);
     const logs = readJson<PointsLogItem[]>('points_log', []);
-    writeJson('points_log', [{ id: uid('pl'), delta: 100, reason: '模拟补充体验积分', created_at: nowStr() }, ...logs]);
+    writeJson('points_log', [{ id: uid('pl'), delta: 100, category: 'recharge', balance_after: user.points, reason: '模拟补充体验积分', created_at: nowStr() }, ...logs]);
     return { ok: true, points: user.points, message: '已模拟补充 +100 积分' };
   },
 
@@ -1068,7 +1348,7 @@ export const staticApi = {
     writeJson('user', user);
     const logs = readJson<PointsLogItem[]>('points_log', []);
     writeJson('points_log', [
-      { id: uid('pl'), delta: -costPoints, reason: `提交任务：${finalTitle}`, task_id: taskId, created_at: nowStr() },
+      { id: uid('pl'), delta: -costPoints, category: 'generate', balance_after: user.points, reason: `提交任务：${finalTitle}`, task_id: taskId, created_at: nowStr() },
       ...logs,
     ]);
 
@@ -1300,5 +1580,324 @@ export const staticApi = {
       polished: `${baseText || '高级极简电商商品主角视觉'}${suffix}`,
       providerUsed: 'demo',
     };
+  },
+
+  getDiscount: async (): Promise<{ discount: DiscountInfo }> => {
+    const now = new Date();
+    const start = new Date(now.getFullYear(), now.getMonth(), 1);
+    const end = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    const fmt = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01 00:00`;
+    const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const logs = readJson<PointsLogItem[]>('points_log', []).filter((l) => l.created_at.startsWith(monthPrefix));
+
+    let netSpent = 0;
+    for (const l of logs) {
+      if (l.delta < 0) netSpent += Math.abs(l.delta);
+      else if (l.category === 'refund') netSpent -= l.delta;
+    }
+    netSpent = Math.max(0, netSpent);
+
+    let currentRate = 100;
+    let currentLabel = '无折扣';
+    for (const t of DISCOUNT_TIERS) {
+      if (netSpent >= t.threshold) {
+        currentRate = t.rate;
+        currentLabel = t.label;
+      }
+    }
+    const nextTier = DISCOUNT_TIERS.find((t) => netSpent < t.threshold) || null;
+    return {
+      discount: {
+        cycleStart: fmt(start),
+        cycleEnd: fmt(end),
+        netSpent,
+        currentRate,
+        currentLabel,
+        nextTierSpent: nextTier ? nextTier.threshold : null,
+        nextTierLabel: nextTier ? nextTier.label : null,
+        remainingToNext: nextTier ? Math.max(0, nextTier.threshold - netSpent) : 0,
+        tiers: DISCOUNT_TIERS,
+      },
+    };
+  },
+
+  getPointsLogs: async (category = 'all') => {
+    const logs = readJson<PointsLogItem[]>('points_log', []).filter((l) => {
+      if (category === 'all') return true;
+      if (category === 'income') return l.delta > 0;
+      if (category === 'expense') return l.delta < 0;
+      return l.category === category;
+    });
+    return { logs };
+  },
+
+  getProfileAnalytics: async (range: '7d' | '30d' | 'month' = '7d'): Promise<{ analytics: ProfileAnalytics }> => {
+    const user = readJson<UserInfo | null>('user', null);
+    const tasks = readJson<TaskItem[]>('tasks', []);
+    const assets = readJson<AssetItem[]>('assets', []);
+    const shops = readJson<ShopBinding[]>('shops', []);
+    const logs = readJson<PointsLogItem[]>('points_log', []);
+
+    const now = new Date();
+    const daysBack = range === '30d' ? 30 : range === 'month' ? now.getDate() : 7;
+    const cutoff = new Date(now.getTime() - daysBack * 86400 * 1000).toISOString().slice(0, 10);
+    const cutoff7 = new Date(now.getTime() - 7 * 86400 * 1000).toISOString().slice(0, 10);
+
+    const tasks7d = tasks.filter((t) => t.created_at.slice(0, 10) >= cutoff7);
+    const inRangeTasks = tasks.filter((t) => t.created_at.slice(0, 10) >= cutoff);
+    const inRangeAssets = assets.filter((a) => a.created_at.slice(0, 10) >= cutoff);
+
+    const finished = inRangeTasks.filter((t) => t.status === 'completed' || t.status === 'failed');
+    const completed = finished.filter((t) => t.status === 'completed').length;
+
+    const dailyCount = Math.min(daysBack, 8);
+    const daily = [];
+    for (let i = dailyCount - 1; i >= 0; i--) {
+      const d = new Date(now.getTime() - i * 86400 * 1000).toISOString().slice(0, 10);
+      const dt = tasks.filter((t) => t.created_at.slice(0, 10) === d);
+      const da = assets.filter((a) => a.created_at.slice(0, 10) === d);
+      daily.push({
+        date: d,
+        tasks: dt.length,
+        images: da.filter((a) => a.kind !== 'video').length,
+        videos: da.filter((a) => a.kind === 'video').length,
+        preDeduct: dt.reduce((s, t) => s + (t.cost_points || 0), 0),
+        completed: dt.filter((t) => t.status === 'completed').length,
+        failed: dt.filter((t) => t.status === 'failed').length,
+      });
+    }
+
+    const typeCounts: Record<string, number> = {};
+    for (const t of inRangeTasks) typeCounts[t.type] = (typeCounts[t.type] || 0) + 1;
+
+    return {
+      analytics: {
+        overview: {
+          tasks7d: tasks7d.length,
+          preDeduct7d: tasks7d.reduce((s, t) => s + (t.cost_points || 0), 0),
+          currentPoints: user?.points || 0,
+          boundShops: shops.length,
+        },
+        stats: {
+          range,
+          totalTasks: inRangeTasks.length,
+          deliveredImages: inRangeAssets.filter((a) => a.kind !== 'video').length,
+          deliveredVideos: inRangeAssets.filter((a) => a.kind === 'video').length,
+          successRate: finished.length > 0 ? Math.round((completed / finished.length) * 1000) / 10 : 0,
+          daily,
+          byType: Object.entries(typeCounts).map(([type, count]) => ({ type, count })),
+        },
+        balanceSummary: {
+          totalRecharged: logs.filter((l) => l.category === 'recharge' && l.delta > 0).reduce((s, l) => s + l.delta, 0),
+          totalSpent: logs.filter((l) => l.delta < 0).reduce((s, l) => s + Math.abs(l.delta), 0),
+          recentIncome: logs.filter((l) => l.delta > 0).reduce((s, l) => s + l.delta, 0),
+        },
+      },
+    };
+  },
+
+  listOrders: async (query?: { orderType?: string; status?: string }) => {
+    const orders = readJson<OrderRecord[]>('orders', []).filter((o) => {
+      if (query?.orderType && query.orderType !== 'all' && o.order_type !== query.orderType) return false;
+      if (query?.status && query.status !== 'all' && o.status !== query.status) return false;
+      return true;
+    });
+    return { orders };
+  },
+
+  rechargePackage: async (packageId: string) => {
+    const user = readJson<UserInfo | null>('user', null);
+    if (!user) throw new Error('请先登录');
+    const pkg = RECHARGE_PACKAGES.find((p) => p.id === packageId);
+    if (!pkg) throw new Error('无效的充值套餐');
+    const orderId = uid('ord');
+    const order: OrderRecord = {
+      id: orderId,
+      order_type: 'recharge',
+      title: `积分充值包 ¥${pkg.priceCny.toFixed(2)}（${pkg.totalPoints} 分）`,
+      amount_cny: pkg.priceCny,
+      points_base: pkg.basePoints,
+      points_bonus: pkg.bonusPoints,
+      status: 'paid',
+      created_at: nowStr(),
+    };
+    writeJson('orders', [order, ...readJson<OrderRecord[]>('orders', [])]);
+    user.points += pkg.totalPoints;
+    writeJson('user', user);
+    writeJson('points_log', [
+      {
+        id: uid('pl'),
+        delta: pkg.totalPoints,
+        category: 'recharge',
+        balance_after: user.points,
+        reason: `模拟充值 ¥${pkg.priceCny.toFixed(2)}（本金 ${pkg.basePoints} + 赠送 ${pkg.bonusPoints}）`,
+        created_at: nowStr(),
+      },
+      ...readJson<PointsLogItem[]>('points_log', []),
+    ]);
+    return { ok: true, orderId, points: user.points, added: pkg.totalPoints, message: `模拟充值成功，已入账 +${pkg.totalPoints} 积分` };
+  },
+
+  getReferrals: async (): Promise<{ referral: ReferralSummary }> => {
+    const user = readJson<UserInfo | null>('user', null);
+    let code = user?.referral_code;
+    if (user && !code) {
+      code = `LT${Math.random().toString(36).slice(2, 10).toUpperCase()}`;
+      user.referral_code = code;
+      writeJson('user', user);
+    }
+    const finalCode = code || 'LTDEMO888';
+    const records = readJson<ReferralSummary['records']>('referrals', []);
+    return {
+      referral: {
+        referralCode: finalCode,
+        referralUrl: `https://ayaily.github.io/ecom-studio/?ref=${finalCode}`,
+        invitedCount: records.length,
+        totalEarnedPoints: records.reduce((s, r) => s + r.reward_points, 0),
+        records,
+      },
+    };
+  },
+
+  simulateReferral: async () => {
+    const user = readJson<UserInfo | null>('user', null);
+    if (!user) throw new Error('请先登录');
+    const reward = 495;
+    const suffix = String(Math.floor(1000 + Math.random() * 9000));
+    const rec = {
+      id: uid('ref'),
+      invitee_account: `138****${suffix}`,
+      first_recharge_points: 990,
+      reward_points: reward,
+      status: '已发放',
+      created_at: nowStr(),
+    };
+    writeJson('referrals', [rec, ...readJson<ReferralSummary['records']>('referrals', [])]);
+    user.points += reward;
+    writeJson('user', user);
+    writeJson('points_log', [
+      {
+        id: uid('pl'),
+        delta: reward,
+        category: 'invite',
+        balance_after: user.points,
+        reason: `邀请好友 138****${suffix} 首充返佣`,
+        created_at: nowStr(),
+      },
+      ...readJson<PointsLogItem[]>('points_log', []),
+    ]);
+    return { ok: true, reward, points: user.points, message: `模拟好友首充成功，获得 +${reward} 积分返佣` };
+  },
+
+  updatePreferences: async (patch: { auto_download?: boolean }) => {
+    const user = readJson<UserInfo | null>('user', null);
+    if (user && typeof patch.auto_download === 'boolean') {
+      user.auto_download = patch.auto_download;
+      writeJson('user', user);
+    }
+    return { ok: true, auto_download: Boolean(patch.auto_download) };
+  },
+
+  listShops: async () => ({ shops: readJson<ShopBinding[]>('shops', []) }),
+
+  createShop: async (payload: { shop_name: string; platform: string; shop_id?: string; role?: 'owner' | 'shared' }) => {
+    const user = readJson<UserInfo | null>('user', null);
+    if (!payload.shop_name.trim()) throw new Error('请输入店铺名称');
+    const shop: ShopBinding = {
+      id: uid('shp'),
+      shop_name: payload.shop_name.trim(),
+      platform: (['淘宝', '天猫', '抖店', '小红书'].includes(payload.platform) ? payload.platform : '淘宝') as ShopBinding['platform'],
+      shop_id: payload.shop_id?.trim() || `TB${Math.floor(10000000 + Math.random() * 90000000)}`,
+      role: payload.role || 'owner',
+      owner_account: user?.account || 'demo-merchant',
+      shared_accounts: [],
+      status: 'active',
+      expires_at: '2027-12-31',
+      created_at: nowStr(),
+    };
+    writeJson('shops', [shop, ...readJson<ShopBinding[]>('shops', [])]);
+    return { ok: true, id: shop.id };
+  },
+
+  updateShopShared: async (id: string, shared_accounts: string[]) => {
+    const shops = readJson<ShopBinding[]>('shops', []).map((s) =>
+      s.id === id ? { ...s, shared_accounts: shared_accounts.slice(0, 20) } : s
+    );
+    writeJson('shops', shops);
+    return { ok: true };
+  },
+
+  deleteShop: async (id: string) => {
+    writeJson('shops', readJson<ShopBinding[]>('shops', []).filter((s) => s.id !== id));
+    return { ok: true };
+  },
+
+  listBuyerTemplates: async () => {
+    const custom = readJson<BuyerShowTemplate[]>('buyer_templates', []);
+    return { templates: [...getPresetBuyerTemplates(), ...custom] };
+  },
+
+  createBuyerTemplate: async (payload: { name: string; description?: string; images: string[] }) => {
+    if (!payload.name.trim()) throw new Error('请输入模板名称');
+    if (payload.images.length === 0) throw new Error('请至少包含 1 张参考图');
+    const template: BuyerShowTemplate = {
+      id: uid('bt'),
+      user_id: 'local',
+      name: payload.name.trim(),
+      description: payload.description || '',
+      images: payload.images.slice(0, 5),
+      is_preset: 0,
+    };
+    writeJson('buyer_templates', [template, ...readJson<BuyerShowTemplate[]>('buyer_templates', [])]);
+    return { ok: true, template };
+  },
+
+  deleteBuyerTemplate: async (id: string) => {
+    writeJson('buyer_templates', readJson<BuyerShowTemplate[]>('buyer_templates', []).filter((t) => t.id !== id));
+    return { ok: true };
+  },
+
+  readSkus: async (rawText: string) => {
+    const lines = rawText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .slice(0, 10);
+    if (lines.length === 0) throw new Error('请粘贴至少一个商品链接或商品 ID');
+    const pool = [
+      { color: '奶杏燕麦', img: baseUrlPath('showcase/case-cream-nude.svg') },
+      { color: '冷银高级灰', img: baseUrlPath('showcase/case-minimal-silver.svg') },
+      { color: '静奢暖驼', img: baseUrlPath('showcase/case-camel-luxe.svg') },
+      { color: '极简纯白', img: baseUrlPath('showcase/case-pure-white.svg') },
+      { color: '复古碎花', img: baseUrlPath('showcase/case-floral-vintage.svg') },
+      { color: '街头曜石黑', img: baseUrlPath('showcase/case-street-black.svg') },
+    ];
+    const products = lines.map((line, i) => {
+      const idMatch = line.match(/[?&]id=(\d{6,})/) || line.match(/\b(\d{8,15})\b/);
+      const productId = idMatch ? idMatch[1] : `SPU${880100 + i}`;
+      return {
+        productId,
+        rawInput: line,
+        title: `商品 #${productId}`,
+        skus: [0, 1, 2].map((k) => {
+          const pick = pool[(i * 2 + k) % pool.length];
+          return { skuId: `${productId}_${k + 1}`, label: `${pick.color} · 均码/S-L`, image: pick.img };
+        }),
+      };
+    });
+    return { ok: true, products };
+  },
+
+  batchPublishAssets: async (ids: string[], status: 'published' | 'partial' | 'unpublished' = 'published') => {
+    const set = new Set(ids);
+    const next = readJson<AssetItem[]>('assets', []).map((a) => (set.has(a.id) ? { ...a, publish_status: status } : a));
+    writeJson('assets', next);
+    return { ok: true, updated: ids.length };
+  },
+
+  batchDeleteAssets: async (ids: string[]) => {
+    const set = new Set(ids);
+    writeJson('assets', readJson<AssetItem[]>('assets', []).filter((a) => !set.has(a.id)));
+    return { ok: true, deleted: ids.length };
   },
 };

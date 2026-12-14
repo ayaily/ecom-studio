@@ -119,8 +119,27 @@ export const MODULE_LABELS: Record<string, string> = {
   free_generate: '自由生图',
   ctr_replica: '高点击率复刻',
   aspect_resize: '主图改比例',
+  sku_search: 'SKU搜索图',
   buyer_show: '买家秀',
   buyer_show_replica: '买家秀复刻',
   batch_tryon: '批量换装',
   link_fission: '链接裂变',
+  search_material: '搜推素材',
+  video_gen: '视频生成',
 };
+
+export const RECHARGE_PACKAGES = [
+  { id: 'pkg-99', priceCny: 99, basePoints: 990, bonusPoints: 120, totalPoints: 1110, tag: '入门推荐' },
+  { id: 'pkg-399', priceCny: 399, basePoints: 3990, bonusPoints: 560, totalPoints: 4550, tag: '店铺常用' },
+  { id: 'pkg-1299', priceCny: 1299, basePoints: 12990, bonusPoints: 2080, totalPoints: 15070, tag: '高性价比' },
+  { id: 'pkg-3980', priceCny: 3980, basePoints: 39800, bonusPoints: 6800, totalPoints: 46600, tag: '多店批量' },
+  { id: 'pkg-9980', priceCny: 9980, basePoints: 99800, bonusPoints: 18000, totalPoints: 117800, tag: '团队首选' },
+  { id: 'pkg-16800', priceCny: 16800, basePoints: 168000, bonusPoints: 34000, totalPoints: 202000, tag: '机构定制' },
+] as const;
+
+export const DISCOUNT_TIERS = [
+  { threshold: 500, rate: 98, label: '9.8折' },
+  { threshold: 2000, rate: 95, label: '9.5折' },
+  { threshold: 6000, rate: 90, label: '9.0折' },
+  { threshold: 15000, rate: 85, label: '8.5折' },
+];

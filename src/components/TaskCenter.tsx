@@ -300,12 +300,25 @@ export const TaskCenter: React.FC<TaskCenterProps> = ({
                       key={asset.id}
                       className="group relative aspect-[3/4] rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-surface-2)]"
                     >
-                      <img
-                        src={asset.url}
-                        alt={asset.caption}
-                        onClick={() => onPreviewAsset(asset)}
-                        className="w-full h-full object-cover cursor-pointer transition-transform duration-300 group-hover:scale-105"
-                      />
+                      {asset.kind === 'video' ? (
+                        <video
+                          src={asset.url}
+                          muted
+                          loop
+                          playsInline
+                          onClick={() => onPreviewAsset(asset)}
+                          onMouseEnter={(e) => void e.currentTarget.play().catch(() => {})}
+                          onMouseLeave={(e) => e.currentTarget.pause()}
+                          className="w-full h-full object-cover cursor-pointer"
+                        />
+                      ) : (
+                        <img
+                          src={asset.url}
+                          alt={asset.caption}
+                          onClick={() => onPreviewAsset(asset)}
+                          className="w-full h-full object-cover cursor-pointer transition-transform duration-300 group-hover:scale-105"
+                        />
+                      )}
                       <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent p-2 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-between gap-1">
                         <button
                           type="button"
@@ -317,9 +330,9 @@ export const TaskCenter: React.FC<TaskCenterProps> = ({
                         </button>
                         <a
                           href={asset.url}
-                          download={`${asset.id}.png`}
+                          download={`${asset.id}.${asset.kind === 'video' ? 'webm' : 'png'}`}
                           className="p-1.5 rounded-lg bg-white/20 text-white hover:bg-white/30"
-                          title="下载原图"
+                          title="下载"
                         >
                           <Download size={12} />
                         </a>

@@ -9,6 +9,7 @@ import { uploadRouter } from './routes/upload.js';
 import { tasksRouter } from './routes/tasks.js';
 import { assetsRouter } from './routes/assets.js';
 import { settingsRouter } from './routes/settings.js';
+import { accountRouter } from './routes/account.js';
 
 const app = express();
 const PORT = Number(process.env.PORT || 3001);
@@ -30,6 +31,7 @@ app.use('/api', uploadRouter);
 app.use('/api/tasks', tasksRouter);
 app.use('/api', assetsRouter);
 app.use('/api', settingsRouter);
+app.use('/api', accountRouter);
 
 // Serve production frontend build if present
 const distDir = path.resolve(process.cwd(), 'dist');

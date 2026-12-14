@@ -21,14 +21,16 @@ export const BatchTryonTab: React.FC<BatchTryonTabProps> = ({ onSubmitTask, onTo
   const [aspectRatio, setAspectRatio] = useState<'auto' | '3:4' | '1:1' | '2:3' | '9:16'>('auto');
   const [perModelCount, setPerModelCount] = useState(1);
 
-  // Fine-tune options matching original site
+  // Fine-tune options matching original site (原样 and 微调 split into separate pills)
   const [garmentScope, setGarmentScope] = useState<'整套' | '只换上衣' | '只换下装'>('整套');
   const [modelHead, setModelHead] = useState<'原样' | '换新模特'>('原样');
-  const [background, setBackground] = useState<'原样微调' | '纯色影棚' | '居家卧室' | '户外自然'>('原样微调');
-  const [pose, setPose] = useState<'原样微调' | '换站姿' | '侧身回眸'>('原样微调');
+  const [background, setBackground] = useState<'原样' | '微调' | '纯色影棚' | '居家卧室' | '户外自然'>('原样');
+  const [pose, setPose] = useState<'原样' | '微调' | '换站姿' | '侧身回眸'>('原样');
   const [extraNote, setExtraNote] = useState('');
 
   const [openPopover, setOpenPopover] = useState<'ratio' | 'tweak' | 'groups' | null>(null);
+  const [groupModalOpen, setGroupModalOpen] = useState(false);
+  const [modalGroupImgs, setModalGroupImgs] = useState<UploadedImage[]>([]);
   const [groups, setGroups] = useState<ModelGroup[]>([]);
   const [newGroupName, setNewGroupName] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -53,8 +55,8 @@ export const BatchTryonTab: React.FC<BatchTryonTabProps> = ({ onSubmitTask, onTo
   const isTweaked =
     garmentScope !== '整套' ||
     modelHead !== '原样' ||
-    background !== '原样微调' ||
-    pose !== '原样微调' ||
+    background !== '原样' ||
+    pose !== '原样' ||
     extraNote.trim().length > 0;
 
   const handleUploadModelSlot = async (slotIdx: number, files: FileList | null) => {
@@ -90,22 +92,24 @@ export const BatchTryonTab: React.FC<BatchTryonTabProps> = ({ onSubmitTask, onTo
     onToast(`已加载模特组「${g.name}」（${g.images.length} 位模特）`, 'success');
   };
 
-  const handleSaveGroup = async () => {
+  const handleSaveGroup = async (customImgs?: UploadedImage[]) => {
+    const srcImgs = customImgs && customImgs.length > 0 ? customImgs : filledModels;
     if (!newGroupName.trim()) {
       onToast('请填写新模特组名称', 'error');
       return;
     }
-    if (filledModels.length === 0) {
-      onToast('请先上传至少 1 位模特图再保存', 'error');
+    if (srcImgs.length === 0) {
+      onToast('请至少上传 1 位模特图再保存', 'error');
       return;
     }
     try {
       await api.createModelGroup({
         name: newGroupName.trim(),
-        description: `自定义 ${filledModels.length} 位模特`,
-        images: filledModels.map((m) => m.url),
+        description: `自定义 ${srcImgs.length} 位模特`,
+        images: srcImgs.map((m) => m.url),
       });
       setNewGroupName('');
+      setModalGroupImgs([]);
       await loadGroups();
       onToast('已保存为自定义模特组 ✓', 'success');
     } catch (err) {
@@ -329,8 +333,8 @@ export const BatchTryonTab: React.FC<BatchTryonTabProps> = ({ onSubmitTask, onTo
 
                 <div>
                   <div className="text-xs text-[var(--text-secondary)] mb-1.5">背景</div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {(['原样微调', '纯色影棚', '居家卧室', '户外自然'] as const).map((v) => (
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {(['原样', '微调', '纯色影棚', '居家卧室', '户外自然'] as const).map((v) => (
                       <button
                         key={v}
                         type="button"
@@ -349,8 +353,8 @@ export const BatchTryonTab: React.FC<BatchTryonTabProps> = ({ onSubmitTask, onTo
 
                 <div>
                   <div className="text-xs text-[var(--text-secondary)] mb-1.5">动作</div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {(['原样微调', '换站姿', '侧身回眸'] as const).map((v) => (
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {(['原样', '微调', '换站姿', '侧身回眸'] as const).map((v) => (
                       <button
                         key={v}
                         type="button"
@@ -455,20 +459,16 @@ export const BatchTryonTab: React.FC<BatchTryonTabProps> = ({ onSubmitTask, onTo
                   ))}
                 </div>
 
-                <div className="pt-2 border-t border-[var(--border-subtle)] flex gap-1.5">
-                  <input
-                    type="text"
-                    value={newGroupName}
-                    onChange={(e) => setNewGroupName(e.target.value)}
-                    placeholder="保存当前槽位为新模特组..."
-                    className="flex-1 h-8 px-2.5 rounded-lg studio-surface-2 text-xs text-[var(--text-primary)] outline-none"
-                  />
+                <div className="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2">
                   <button
                     type="button"
-                    onClick={() => void handleSaveGroup()}
-                    className="h-8 px-2.5 rounded-lg bg-[var(--accent)] text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                    onClick={() => {
+                      setOpenPopover(null);
+                      setGroupModalOpen(true);
+                    }}
+                    className="w-full py-2 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] text-xs font-semibold cursor-pointer"
                   >
-                    <Save size={12} /> 保存
+                    管理模特组…
                   </button>
                 </div>
               </div>
@@ -496,6 +496,109 @@ export const BatchTryonTab: React.FC<BatchTryonTabProps> = ({ onSubmitTask, onTo
           </button>
         </div>
       </div>
+
+      {/* 管理模特组 独立大弹窗 */}
+      {groupModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setGroupModalOpen(false)}
+        >
+          <div
+            className="studio-card w-full max-w-xl rounded-3xl p-6 space-y-4 max-h-[85vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-[var(--text-primary)]">模特组管理</h3>
+                <p className="text-xs text-[var(--text-muted)] mt-0.5">保存常用模特，下次换装一键载入全部槽位</p>
+              </div>
+              <button
+                type="button"
+                aria-label="关闭"
+                onClick={() => setGroupModalOpen(false)}
+                className="w-8 h-8 rounded-full studio-surface-2 flex items-center justify-center cursor-pointer"
+              >
+                <X size={15} />
+              </button>
+            </div>
+
+            <div className="p-4 rounded-2xl studio-surface-2 space-y-3">
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={newGroupName}
+                  onChange={(e) => setNewGroupName(e.target.value)}
+                  placeholder="新组名，如：常用通勤女模"
+                  className="flex-1 h-9 px-3 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleSaveGroup(modalGroupImgs)}
+                  className="h-9 px-4 rounded-xl bg-[var(--accent)] text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Save size={13} /> ＋ 新建模特组
+                </button>
+              </div>
+              <UploadSlot
+                label="模特组图"
+                subLabel="最多5张（留空存当前槽位）"
+                multiple
+                maxCount={5}
+                compact
+                images={modalGroupImgs}
+                onChange={setModalGroupImgs}
+                onError={(m) => onToast(m, 'error')}
+              />
+            </div>
+
+            <div className="space-y-2">
+              {groups.map((g) => (
+                <div key={g.id} className="p-3 rounded-2xl studio-surface-2 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex -space-x-2 shrink-0">
+                      {g.images.slice(0, 4).map((im, i) => (
+                        <img key={i} src={im} alt="" className="w-9 h-11 rounded-lg object-cover border border-[var(--bg-surface)]" />
+                      ))}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                        {g.name}
+                        {g.is_preset ? (
+                          <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)]">
+                            预设
+                          </span>
+                        ) : null}
+                      </div>
+                      <div className="text-[11px] text-[var(--text-muted)] truncate">{g.description}</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        applyModelGroup(g);
+                        setGroupModalOpen(false);
+                      }}
+                      className="h-8 px-3 rounded-xl bg-[var(--cta-bg)] text-[var(--cta-text)] text-xs font-medium cursor-pointer"
+                    >
+                      载入
+                    </button>
+                    {!g.is_preset && (
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteGroup(g.id)}
+                        className="p-1.5 text-[var(--text-muted)] hover:text-red-400 cursor-pointer"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

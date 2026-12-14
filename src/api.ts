@@ -1,4 +1,18 @@
-import type { AssetItem, ModelGroup, PointsLogItem, PublicAISettings, TaskItem, UploadedImage, UserInfo } from './types';
+import type {
+  AssetItem,
+  BuyerShowTemplate,
+  DiscountInfo,
+  ModelGroup,
+  OrderRecord,
+  PointsLogItem,
+  ProfileAnalytics,
+  PublicAISettings,
+  ReferralSummary,
+  ShopBinding,
+  TaskItem,
+  UploadedImage,
+  UserInfo,
+} from './types';
 import { staticApi } from './staticEngine';
 
 const TOKEN_KEY = 'ecom_studio_token';
@@ -160,6 +174,92 @@ const serverApi = {
     request<{ ok: boolean; polished: string; providerUsed: string }>('/api/ai/polish', {
       method: 'POST',
       body: JSON.stringify({ prompt, contextType }),
+    }),
+
+  getDiscount: () => request<{ discount: DiscountInfo }>('/api/points/discount'),
+
+  getPointsLogs: (category = 'all') =>
+    request<{ logs: PointsLogItem[] }>(`/api/points/logs?category=${encodeURIComponent(category)}`),
+
+  getProfileAnalytics: (range: '7d' | '30d' | 'month' = '7d') =>
+    request<{ analytics: ProfileAnalytics }>(`/api/profile/analytics?range=${range}`),
+
+  listOrders: (query?: { orderType?: string; status?: string }) => {
+    const sp = new URLSearchParams();
+    if (query?.orderType) sp.set('orderType', query.orderType);
+    if (query?.status) sp.set('status', query.status);
+    return request<{ orders: OrderRecord[] }>(`/api/orders?${sp.toString()}`);
+  },
+
+  rechargePackage: (packageId: string) =>
+    request<{ ok: boolean; orderId: string; points: number; added: number; message: string }>('/api/orders/recharge', {
+      method: 'POST',
+      body: JSON.stringify({ packageId }),
+    }),
+
+  getReferrals: () => request<{ referral: ReferralSummary }>('/api/referrals'),
+
+  simulateReferral: () =>
+    request<{ ok: boolean; reward: number; points: number; message: string }>('/api/referrals/simulate', {
+      method: 'POST',
+    }),
+
+  updatePreferences: (patch: { auto_download?: boolean }) =>
+    request<{ ok: boolean; auto_download: boolean }>('/api/auth/preferences', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+
+  listShops: () => request<{ shops: ShopBinding[] }>('/api/shops'),
+
+  createShop: (payload: { shop_name: string; platform: string; shop_id?: string; role?: 'owner' | 'shared' }) =>
+    request<{ ok: boolean; id: string }>('/api/shops', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateShopShared: (id: string, shared_accounts: string[]) =>
+    request<{ ok: boolean }>(`/api/shops/${id}/shared`, {
+      method: 'PATCH',
+      body: JSON.stringify({ shared_accounts }),
+    }),
+
+  deleteShop: (id: string) => request<{ ok: boolean }>(`/api/shops/${id}`, { method: 'DELETE' }),
+
+  listBuyerTemplates: () => request<{ templates: BuyerShowTemplate[] }>('/api/buyer-templates'),
+
+  createBuyerTemplate: (payload: { name: string; description?: string; images: string[] }) =>
+    request<{ ok: boolean; template: BuyerShowTemplate }>('/api/buyer-templates', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  deleteBuyerTemplate: (id: string) => request<{ ok: boolean }>(`/api/buyer-templates/${id}`, { method: 'DELETE' }),
+
+  readSkus: (rawText: string) =>
+    request<{
+      ok: boolean;
+      products: Array<{
+        productId: string;
+        rawInput: string;
+        title: string;
+        skus: Array<{ skuId: string; label: string; image: string }>;
+      }>;
+    }>('/api/sku/read', {
+      method: 'POST',
+      body: JSON.stringify({ rawText }),
+    }),
+
+  batchPublishAssets: (ids: string[], status: 'published' | 'partial' | 'unpublished' = 'published') =>
+    request<{ ok: boolean; updated: number }>('/api/assets/batch-publish', {
+      method: 'POST',
+      body: JSON.stringify({ ids, status }),
+    }),
+
+  batchDeleteAssets: (ids: string[]) =>
+    request<{ ok: boolean; deleted: number }>('/api/assets/batch-delete', {
+      method: 'POST',
+      body: JSON.stringify({ ids }),
     }),
 };
 

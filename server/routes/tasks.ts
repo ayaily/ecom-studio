@@ -13,6 +13,10 @@ const COST_MAP: Record<string, (params: Record<string, unknown>, inputCount: num
     return virals * Math.max(1, Number(p.countPerViral) || 1) * 2;
   },
   aspect_resize: (_p, inputCount) => Math.max(1, inputCount),
+  sku_search: (p, inputCount) => {
+    const skus = Array.isArray(p.skus) ? p.skus.length : inputCount;
+    return Math.max(1, skus) * 2;
+  },
   buyer_show: (p) => {
     const count = Number(p.count) || 9;
     return Math.max(4, Math.round((count / 9) * 12));
@@ -31,16 +35,21 @@ const COST_MAP: Record<string, (params: Record<string, unknown>, inputCount: num
     const sel = Array.isArray(p.selectedImages) ? p.selectedImages.length : inputCount;
     return Math.max(1, sel) * 2;
   },
+  search_material: (p) => (p.mode === 'replica' ? 12 : Math.max(1, Number(p.linkCount) || 1) * 18),
+  video_gen: (p) => Math.max(1, Number(p.count) || 1) * 28,
 };
 
 const TITLE_PREFIX: Record<string, string> = {
   free_generate: '自由生图',
   ctr_replica: '高点击率复刻',
   aspect_resize: '主图改比例',
+  sku_search: 'SKU搜索图',
   buyer_show: '买家秀生成',
   buyer_show_replica: '买家秀 1:1 复刻',
   batch_tryon: '批量换装',
   link_fission: '链接裂变',
+  search_material: '搜推素材',
+  video_gen: '视频生成',
 };
 
 tasksRouter.get('/', (req: Request, res: Response) => {
