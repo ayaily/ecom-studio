@@ -1,0 +1,103 @@
+@import "tailwindcss";
+
+:root {
+  --bg-page: #f7f7f9;
+  --bg-surface: #ffffff;
+  --bg-surface-2: #f1f1f4;
+  --bg-surface-3: #e8e8ed;
+  --bg-elevated: rgba(255, 255, 255, 0.92);
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --border-strong: rgba(15, 23, 42, 0.16);
+  --border-dashed: rgba(15, 23, 42, 0.18);
+  --text-primary: #141418;
+  --text-secondary: #5e616b;
+  --text-muted: #8b8f9c;
+  --accent: #e5484d;
+  --accent-hover: #d1383d;
+  --accent-soft: rgba(229, 72, 77, 0.11);
+  --pill-active-bg: #ffffff;
+  --pill-active-shadow: 0 1px 4px rgba(0, 0, 0, 0.07);
+  --cta-bg: #18181b;
+  --cta-text: #ffffff;
+  --cta-disabled-bg: #e5e5ea;
+  --cta-disabled-text: #9a9ca6;
+}
+
+.dark {
+  --bg-page: #0b0b0d;
+  --bg-surface: #141417;
+  --bg-surface-2: #1c1c20;
+  --bg-surface-3: #26262b;
+  --bg-elevated: rgba(20, 20, 23, 0.94);
+  --border-subtle: rgba(255, 255, 255, 0.085);
+  --border-strong: rgba(255, 255, 255, 0.16);
+  --border-dashed: rgba(255, 255, 255, 0.16);
+  --text-primary: #f5f5f7;
+  --text-secondary: #a1a1aa;
+  --text-muted: #6e6e77;
+  --accent: #ef5350;
+  --accent-hover: #f46663;
+  --accent-soft: rgba(229, 72, 77, 0.16);
+  --pill-active-bg: #26262b;
+  --pill-active-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --cta-bg: #f5f5f7;
+  --cta-text: #111113;
+  --cta-disabled-bg: #222226;
+  --cta-disabled-text: #6c6c75;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 999px;
+}
+
+.studio-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+}
+
+.studio-surface-2 {
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+}
+
+.studio-popover {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  backdrop-filter: blur(18px);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.28);
+}
+
+.upload-slot-box {
+  background: color-mix(in srgb, var(--bg-surface-2) 55%, transparent);
+  border: 1.5px dashed var(--border-dashed);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.upload-slot-box:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}

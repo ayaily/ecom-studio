@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1c1f26"/>
+      <stop offset="100%" stop-color="#0d0f13"/>
+    </linearGradient>
+    <radialGradient id="spot" cx="50%" cy="28%" r="52%">
+      <stop offset="0%" stop-color="#fca5a5" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#fca5a5" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="fade" x1="0%" y1="60%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0d0f13" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#0d0f13" stop-opacity="0.88"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="800" fill="url(#bg)"/>
+  <circle cx="300" cy="240" r="290" fill="url(#spot)"/>
+  <rect x="34" y="34" width="532" height="732" rx="22" fill="none" stroke="#f4f4f5" stroke-opacity="0.12" stroke-width="1.5"/>
+  <text x="58" y="84" fill="rgba(244,244,245,0.62)" font-family="Helvetica Neue, Arial, sans-serif" font-size="16" letter-spacing="4" font-weight="600">URBAN NOIR</text>
+  <g color="#e5484d">
+    <path d="M245 210 C245 162 280 140 300 140 C320 140 355 162 355 210 C355 252 330 276 300 276 C270 276 245 252 245 210 Z" fill="currentColor" opacity="0.88"/>
+         <path d="M180 340 C205 292 252 284 300 284 C348 284 395 292 420 340 L452 670 L148 670 Z" fill="currentColor" opacity="0.92"/>
+         <path d="M270 286 L300 410 L330 286" fill="none" stroke="rgba(255,255,255,0.45)" stroke-width="5"/>
+  </g>
+  <rect width="600" height="800" fill="url(#fade)"/>
+  <text x="56" y="704" fill="#f4f4f5" font-family="PingFang SC, Helvetica Neue, sans-serif" font-size="38" font-weight="700">街头酷黑</text>
+  <text x="56" y="740" fill="rgba(244,244,245,0.62)" font-family="PingFang SC, Helvetica Neue, sans-serif" font-size="18">西装外套 · 商业摄影预设</text>
+</svg>
